@@ -942,7 +942,6 @@ function renderCalendarForBook(bookId) {
     const grid = document.getElementById('booksProgressGrid');
     if (!grid) return;
     
-    // 既存の全グラフを安全に破棄
     Object.values(bookChartInstances).forEach(chart => {
         if (chart) chart.destroy();
     });
@@ -970,9 +969,14 @@ function renderCalendarForBook(bookId) {
             if (!ctx) return;
             if (bookChartInstances[book.id]) bookChartInstances[book.id].destroy();
             const prog = cumulativeProgress[book.id] || {};
-            const dates = Object.keys(prog).sort();
-            const labels = dates.map(d => d.slice(5));
-            const data = dates.map(d => prog[d]);
+            const allDates = Object.keys(prog).sort();
+            // 直近30日分のみ表示（必要に応じて調整）
+            const recentDates = allDates.slice(-30);
+            const labels = recentDates.map(d => d.slice(5));
+            const data = recentDates.map(d => prog[d]);
+            const maxCumulative = Math.max(...data, 0);
+            const yMax = Math.max(book.totalPages, maxCumulative) + 5;
+            
             bookChartInstances[book.id] = new Chart(ctx, {
                 type: 'line',
                 data: {
@@ -986,12 +990,20 @@ function renderCalendarForBook(bookId) {
                         tension: 0.2
                     }]
                 },
-                options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: book.totalPages } } }
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: yMax
+                        }
+                    }
+                }
             });
         }, 10);
     });
 }
-
         function refreshAllUI() {
             renderHistoryTable(); updateStatsAndGoal(); renderDiaryList(); renderBooks();
             updateSubjectSelects(); updateStatsDailyChart(); updateStatsSubjectChart(); renderBooksProgressGrid();
