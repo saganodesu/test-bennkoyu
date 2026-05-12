@@ -933,25 +933,14 @@
             const numElMobile = document.getElementById('subjectStatsNumbersMobile');
             if(numElMobile) numElMobile.innerHTML = numbersHtml;
         }
-// 【修正後】
-function renderBooksProgressGrid() {
-    const grid = document.getElementById('booksProgressGrid');
-    if(!grid) return;
-    
-    // 既存の全グラフを安全に破棄
-    Object.values(bookChartInstances).forEach(chart => {
-        if(chart) chart.destroy();
-    });
-    bookChartInstances = {}; // 管理オブジェクトもクリア
-    
-    if(books.length === 0) {
-        grid.innerHTML = '<div style="font-size:0.8rem;">参考書がありません</div>';
-        return;
-    }
-    grid.innerHTML = '';
-    // ... 以下グラフの再描画（変更なし）
-}
-
+        function renderBooksProgressGrid() {
+            const grid = document.getElementById('booksProgressGrid');
+            if(!grid) return;
+            if(books.length === 0) {
+                grid.innerHTML = '<div style="font-size:0.8rem;">参考書がありません</div>';
+                return;
+            }
+            grid.innerHTML = '';
             books.forEach(book => {
                 const card = document.createElement('div');
                 card.className = 'book-progress-card';
