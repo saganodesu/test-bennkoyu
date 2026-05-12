@@ -156,10 +156,11 @@
     padding: 12px;
     border: 1px solid #e2e8f0;
     text-align: center;
-    height: 200px;                  /* ← 追加 */
-    display: flex;                  /* 中身の縦方向の配置を整えるなら */
+    height: 200px;              /* グラフ領域の高さを固定 */
+    display: flex;
     flex-direction: column;
     justify-content: center;
+    overflow: hidden;           /* はみ出し防止 */
 }
         .book-progress-card .bp-title { font-weight: 600; font-size: 0.8rem; margin-bottom: 6px; }
         .book-progress-card .bp-stats { font-size: 0.7rem; color: #64748b; margin-bottom: 8px; }
@@ -663,149 +664,154 @@
             if(noteInput) noteInput.value = note;
             if(noteInputMobile) noteInputMobile.value = note;
         }
-        function addBook() {
-            const nameInput = document.getElementById('newBookName') || document.getElementById('newBookNameMobile');
-            const totalInput = document.getElementById('newBookTotal') || document.getElementById('newBookTotalMobile');
-            if(!nameInput || !totalInput) return;
-            const name = nameInput.value.trim();
-            const totalPages = parseInt(totalInput.value);
-            if(!name || isNaN(totalPages) || totalPages <= 0) { alert('有効な参考書名とページ数を入力してください'); return; }
-            const newBook = {
-                id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
-                name: name,
-                totalPages: totalPages,
-                dailyTarget: 0
-            };
-            books.push(newBook);
-            saveBooks();
-            renderBooks();
-            nameInput.value = '';
-            totalInput.value = '200';
-            syncToCloud();
-            showToast('参考書を追加しました');
-        }
+       function addBook() {
+    const nameInput = document.getElementById('newBookName') || document.getElementById('newBookNameMobile');
+    const totalInput = document.getElementById('newBookTotal') || document.getElementById('newBookTotalMobile');
+    if (!nameInput || !totalInput) return;
+    const name = nameInput.value.trim();
+    const totalPages = parseInt(totalInput.value);
+    if (!name || isNaN(totalPages) || totalPages <= 0) {
+        alert('有効な参考書名とページ数を入力してください');
+        return;
+    }
+    books.push({
+        id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+        name,
+        totalPages,
+        dailyTarget: 0
+    });
+    saveBooks();
+    renderBooks();
+    nameInput.value = '';
+    totalInput.value = '200';
+    syncToCloud();
+    showToast('参考書を追加しました');
+}
 function renderCalendarForBook(bookId) {
     const container = document.getElementById(`calendar-${bookId}`);
     if (!container) return;
-    
-    const book = books.find(b => b.id === bookId); // ← 本の実体を取得
+    const book = books.find(b => b.id === bookId);
     const prog = cumulativeProgress[bookId] || {};
     const dates = Object.keys(prog).sort();
-    
     if (dates.length === 0) {
         container.innerHTML = '<div style="font-size:0.7rem;">まだ記録がありません</div>';
         return;
     }
-    
     let html = '';
     for (let date of dates) {
         const cum = prog[date];
-        const achieved = book && isTodayTargetAchieved(book) ? 'achieved' : ''; // ← bookを渡して判定
+        const achieved = book && isTodayTargetAchieved(book) ? 'achieved' : '';
         html += `<div class="calendar-day ${achieved}" data-date="${date}" data-book="${bookId}">${date} : ${cum} ページ</div>`;
     }
     container.innerHTML = html;
-    
     container.querySelectorAll('.calendar-day').forEach(day => {
         day.addEventListener('click', () => {
             openEditModal(day.dataset.book, day.dataset.date);
         });
     });
 }
-        function openEditModal(bookId, dateStr) {
-            currentEditBookId = bookId;
-            currentEditDate = dateStr;
-            document.getElementById('editDate').value = dateStr;
-            document.getElementById('editCumulative').value = getCumulative(bookId, dateStr);
-            document.getElementById('editPastDataModal').style.display = 'flex';
+function openEditModal(bookId, dateStr) {
+    currentEditBookId = bookId;
+    currentEditDate = dateStr;
+    document.getElementById('editDate').value = dateStr;
+    document.getElementById('editCumulative').value = getCumulative(bookId, dateStr);
+    document.getElementById('editPastDataModal').style.display = 'flex';
+}
+function closeEditModal() {
+    document.getElementById('editPastDataModal').style.display = 'none';
+    currentEditBookId = null;
+    currentEditDate = null;
+}
+function saveEditedData() {
+    if (!currentEditBookId || !currentEditDate) return;
+    const newVal = parseInt(document.getElementById('editCumulative').value);
+    if (isNaN(newVal) || newVal < 0) {
+        alert('有効なページ数を入力してください');
+        return;
+    }
+    if (!cumulativeProgress[currentEditBookId]) cumulativeProgress[currentEditBookId] = {};
+    cumulativeProgress[currentEditBookId][currentEditDate] = newVal;
+    saveCumulativeProgress();
+    renderBooks();
+    renderBooksProgressGrid();
+    closeEditModal();
+    syncToCloud();
+    showToast('データを更新しました');
+}
+       function renderBooks() {
+    const container = document.getElementById('bookList');
+    const containerMobile = document.getElementById('bookListMobile');
+    const render = (cont) => {
+        if (!cont) return;
+        if (books.length === 0) {
+            cont.innerHTML = '<div style="font-size:0.75rem;">参考書が登録されていません</div>';
+            return;
         }
-        function closeEditModal() { document.getElementById('editPastDataModal').style.display='none'; currentEditBookId=null; currentEditDate=null; }
-        function saveEditedData() {
-            if(!currentEditBookId || !currentEditDate) return;
-            const newVal = parseInt(document.getElementById('editCumulative').value);
-            if(isNaN(newVal) || newVal < 0) { alert('有効なページ数を入力してください'); return; }
-            if(!cumulativeProgress[currentEditBookId]) cumulativeProgress[currentEditBookId] = {};
-            cumulativeProgress[currentEditBookId][currentEditDate] = newVal;
-            saveCumulativeProgress();
-            renderBooks();
-            renderBooksProgressGrid();
-            closeEditModal();
-            syncToCloud();
-            showToast('データを更新しました');
-        }
-        function renderBooks() {
-            const container = document.getElementById('bookList');
-            const containerMobile = document.getElementById('bookListMobile');
-            const render = (cont) => {
-                if(!cont) return;
-                if(books.length === 0) {
-                    cont.innerHTML = '<div style="font-size:0.75rem;">参考書が登録されていません</div>';
-                    return;
+        cont.innerHTML = books.map(book => {
+            const todayCum = getCumulative(book.id, getTodayLocalStr());
+            const progressPercent = Math.min(100, Math.round((todayCum / book.totalPages) * 100));
+            const fullyCompleted = todayCum >= book.totalPages;
+            const dailyAchieved = isTodayTargetAchieved(book);
+            let classNames = 'book-item';
+            if (fullyCompleted) classNames += ' fully-completed';
+            else if (dailyAchieved) classNames += ' daily-achieved';
+            return `
+                <div class="${classNames}">
+                    <div class="book-header" data-book-id="${book.id}">
+                        <span class="book-title">${escapeHtml(book.name)}</span>
+                        <div class="book-progress-bar"><div class="book-progress-fill" style="width:${progressPercent}%"></div></div>
+                        <span class="book-summary">${todayCum}/${book.totalPages} p</span>
+                    </div>
+                    <div class="book-detail" id="book-detail-${book.id}" style="display:none;">
+                        <div>今日の目標: <input type="number" class="daily-target-input" data-book-id="${book.id}" value="${book.dailyTarget || 0}" style="width:70px;"> ページ</div>
+                        <div class="calendar-grid" id="calendar-${book.id}"></div>
+                        <button class="btn btn-secondary" style="margin-top:6px; width:100%;" data-delete-book="${book.id}">参考書を削除</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        cont.querySelectorAll('.book-header').forEach(header => {
+            header.addEventListener('click', () => {
+                const bookId = header.dataset.bookId;
+                const detail = document.getElementById(`book-detail-${bookId}`);
+                if (detail) {
+                    detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
+                    if (detail.style.display === 'block') renderCalendarForBook(bookId);
                 }
-                cont.innerHTML = books.map(book => {
-                    const todayCum = getCumulative(book.id, getTodayLocalStr());
-                    const progressPercent = Math.min(100, Math.round((todayCum / book.totalPages) * 100));
-                    const fullyCompleted = todayCum >= book.totalPages;
-                    const dailyAchieved = isTodayTargetAchieved(book);
-                    let classNames = 'book-item';
-                    if(fullyCompleted) classNames += ' fully-completed';
-                    else if(dailyAchieved) classNames += ' daily-achieved';
-                    return `
-                        <div class="${classNames}">
-                            <div class="book-header" data-book-id="${book.id}">
-                                <span class="book-title">${escapeHtml(book.name)}</span>
-                                <div class="book-progress-bar"><div class="book-progress-fill" style="width:${progressPercent}%"></div></div>
-                                <span class="book-summary">${todayCum}/${book.totalPages} p</span>
-                            </div>
-                            <div class="book-detail" id="book-detail-${book.id}" style="display:none;">
-                                <div>今日の目標: <input type="number" class="daily-target-input" data-book-id="${book.id}" value="${book.dailyTarget || 0}" style="width:70px;"> ページ</div>
-                                <div class="calendar-grid" id="calendar-${book.id}"></div>
-                                <button class="btn btn-secondary" style="margin-top:6px; width:100%;" data-delete-book="${book.id}">参考書を削除</button>
-                            </div>
-                        </div>
-                    `;
-                }).join('');
-                cont.querySelectorAll('.book-header').forEach(header => {
-                    header.addEventListener('click', () => {
-                        const bookId = header.dataset.bookId;
-                        const detail = document.getElementById(`book-detail-${bookId}`);
-                        if(detail) {
-                            detail.style.display = detail.style.display === 'none' ? 'block' : 'none';
-                            if(detail.style.display === 'block') renderCalendarForBook(bookId);
-                        }
-                    });
-                });
-                cont.querySelectorAll('.daily-target-input').forEach(input => {
-                    input.addEventListener('change', (e) => {
-                        const bookId = e.target.dataset.bookId;
-                        const book = books.find(b => b.id === bookId);
-                        if(book) {
-                            book.dailyTarget = parseInt(e.target.value) || 0;
-                            saveBooks();
-                            renderBooks();
-                            syncToCloud();
-                        }
-                    });
-                });
-                cont.querySelectorAll('[data-delete-book]').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const bookId = btn.dataset.deleteBook;
-                        if(confirm('この参考書を削除しますか？')) {
-                            books = books.filter(b => b.id !== bookId);
-                            delete cumulativeProgress[bookId];
-                            saveBooks();
-                            saveCumulativeProgress();
-                            renderBooks();
-                            renderBooksProgressGrid();
-                            syncToCloud();
-                            showToast('参考書を削除しました');
-                        }
-                    });
-                });
-            };
-            render(container);
-            render(containerMobile);
-        }
+            });
+        });
+        cont.querySelectorAll('.daily-target-input').forEach(input => {
+            input.addEventListener('change', (e) => {
+                const bookId = e.target.dataset.bookId;
+                const book = books.find(b => b.id === bookId);
+                if (book) {
+                    book.dailyTarget = parseInt(e.target.value) || 0;
+                    saveBooks();
+                    renderBooks();
+                    syncToCloud();
+                }
+            });
+        });
+        cont.querySelectorAll('[data-delete-book]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const bookId = btn.dataset.deleteBook;
+                if (confirm('この参考書を削除しますか？')) {
+                    books = books.filter(b => b.id !== bookId);
+                    delete cumulativeProgress[bookId];
+                    saveBooks();
+                    saveCumulativeProgress();
+                    renderBooks();
+                    renderBooksProgressGrid();
+                    syncToCloud();
+                    showToast('参考書を削除しました');
+                }
+            });
+        });
+    };
+    render(container);
+    render(containerMobile);
+}
         function computeStats() {
             let todayTotal = 0, grandTotal = 0;
             const today = getTodayLocalStr();
@@ -951,42 +957,42 @@ function renderCalendarForBook(bookId) {
         function renderBooksProgressGrid() {
     const grid = document.getElementById('booksProgressGrid');
     if (!grid) return;
-    
+
     Object.values(bookChartInstances).forEach(chart => {
         if (chart) chart.destroy();
     });
     bookChartInstances = {};
-    
+
     if (books.length === 0) {
         grid.innerHTML = '<div style="font-size:0.8rem;">参考書がありません</div>';
         return;
     }
-    
+
     grid.innerHTML = '';
     books.forEach(book => {
         const card = document.createElement('div');
         card.className = 'book-progress-card';
-        if (getCumulative(book.id, getTodayLocalStr()) >= book.totalPages) card.classList.add('completed');
+        if (getCumulative(book.id, getTodayLocalStr()) >= book.totalPages) {
+            card.classList.add('completed');
+        }
         card.innerHTML = `
             <div class="bp-title">${escapeHtml(book.name)}</div>
             <div class="bp-stats">${getCumulative(book.id, getTodayLocalStr())} / ${book.totalPages} ページ</div>
-            <canvas id="book-chart-${book.id}" width="150" height="120"></canvas>
+            <canvas id="book-chart-${book.id}" style="max-height:120px; width:100%;"></canvas>
         `;
         grid.appendChild(card);
-        
+
         setTimeout(() => {
             const ctx = document.getElementById(`book-chart-${book.id}`);
             if (!ctx) return;
             if (bookChartInstances[book.id]) bookChartInstances[book.id].destroy();
+
             const prog = cumulativeProgress[book.id] || {};
             const allDates = Object.keys(prog).sort();
-            // 直近30日分のみ表示（必要に応じて調整）
             const recentDates = allDates.slice(-30);
             const labels = recentDates.map(d => d.slice(5));
             const data = recentDates.map(d => prog[d]);
-            const maxCumulative = Math.max(...data, 0);
-            const yMax = Math.max(book.totalPages, maxCumulative) + 5;
-            
+
             bookChartInstances[book.id] = new Chart(ctx, {
                 type: 'line',
                 data: {
@@ -1003,7 +1009,12 @@ function renderCalendarForBook(bookId) {
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
-                    scales: { y: { min: 0, max: book.totalPages } }
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: book.totalPages
+                        }
+                    }
                 }
             });
         }, 10);
