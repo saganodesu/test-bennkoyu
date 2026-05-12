@@ -674,28 +674,33 @@
             syncToCloud();
             showToast('参考書を追加しました');
         }
-        function renderCalendarForBook(bookId) {
-            const container = document.getElementById(`calendar-${bookId}`);
-            if(!container) return;
-            const prog = cumulativeProgress[bookId] || {};
-            const dates = Object.keys(prog).sort();
-            if(dates.length === 0) {
-                container.innerHTML = '<div style="font-size:0.7rem;">まだ記録がありません</div>';
-                return;
-            }
-            let html = '';
-            for(let date of dates) {
-                const cum = prog[date];
-                const achieved = isTodayTargetAchieved({id: bookId}) ? 'achieved' : '';
-                html += `<div class="calendar-day ${achieved}" data-date="${date}" data-book="${bookId}">${date} : ${cum} ページ</div>`;
-            }
-            container.innerHTML = html;
-            container.querySelectorAll('.calendar-day').forEach(day => {
-                day.addEventListener('click', () => {
-                    openEditModal(day.dataset.book, day.dataset.date);
-                });
-            });
-        }
+function renderCalendarForBook(bookId) {
+    const container = document.getElementById(`calendar-${bookId}`);
+    if (!container) return;
+    
+    const book = books.find(b => b.id === bookId); // ← 本の実体を取得
+    const prog = cumulativeProgress[bookId] || {};
+    const dates = Object.keys(prog).sort();
+    
+    if (dates.length === 0) {
+        container.innerHTML = '<div style="font-size:0.7rem;">まだ記録がありません</div>';
+        return;
+    }
+    
+    let html = '';
+    for (let date of dates) {
+        const cum = prog[date];
+        const achieved = book && isTodayTargetAchieved(book) ? 'achieved' : ''; // ← bookを渡して判定
+        html += `<div class="calendar-day ${achieved}" data-date="${date}" data-book="${bookId}">${date} : ${cum} ページ</div>`;
+    }
+    container.innerHTML = html;
+    
+    container.querySelectorAll('.calendar-day').forEach(day => {
+        day.addEventListener('click', () => {
+            openEditModal(day.dataset.book, day.dataset.date);
+        });
+    });
+}
         function openEditModal(bookId, dateStr) {
             currentEditBookId = bookId;
             currentEditDate = dateStr;
@@ -934,49 +939,58 @@
             if(numElMobile) numElMobile.innerHTML = numbersHtml;
         }
         function renderBooksProgressGrid() {
-            const grid = document.getElementById('booksProgressGrid');
-            if(!grid) return;
-            if(books.length === 0) {
-                grid.innerHTML = '<div style="font-size:0.8rem;">参考書がありません</div>';
-                return;
-            }
-            grid.innerHTML = '';
-            books.forEach(book => {
-                const card = document.createElement('div');
-                card.className = 'book-progress-card';
-                if(getCumulative(book.id, getTodayLocalStr()) >= book.totalPages) card.classList.add('completed');
-                card.innerHTML = `
-                    <div class="bp-title">${escapeHtml(book.name)}</div>
-                    <div class="bp-stats">${getCumulative(book.id, getTodayLocalStr())} / ${book.totalPages} ページ</div>
-                    <canvas id="book-chart-${book.id}" width="150" height="120"></canvas>
-                `;
-                grid.appendChild(card);
-                setTimeout(() => {
-                    const ctx = document.getElementById(`book-chart-${book.id}`);
-                    if(!ctx) return;
-                    if(bookChartInstances[book.id]) bookChartInstances[book.id].destroy();
-                    const prog = cumulativeProgress[book.id] || {};
-                    const dates = Object.keys(prog).sort();
-                    const labels = dates.map(d => d.slice(5));
-                    const data = dates.map(d => prog[d]);
-                    bookChartInstances[book.id] = new Chart(ctx, {
-                        type: 'line',
-                        data: {
-                            labels,
-                            datasets: [{
-                                label: '累計ページ',
-                                data,
-                                borderColor: '#2a9d8f',
-                                backgroundColor: '#2a9d8f20',
-                                fill: true,
-                                tension: 0.2
-                            }]
-                        },
-                        options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: book.totalPages } } }
-                    });
-                }, 10);
+    const grid = document.getElementById('booksProgressGrid');
+    if (!grid) return;
+    
+    // 既存の全グラフを安全に破棄
+    Object.values(bookChartInstances).forEach(chart => {
+        if (chart) chart.destroy();
+    });
+    bookChartInstances = {};
+    
+    if (books.length === 0) {
+        grid.innerHTML = '<div style="font-size:0.8rem;">参考書がありません</div>';
+        return;
+    }
+    
+    grid.innerHTML = '';
+    books.forEach(book => {
+        const card = document.createElement('div');
+        card.className = 'book-progress-card';
+        if (getCumulative(book.id, getTodayLocalStr()) >= book.totalPages) card.classList.add('completed');
+        card.innerHTML = `
+            <div class="bp-title">${escapeHtml(book.name)}</div>
+            <div class="bp-stats">${getCumulative(book.id, getTodayLocalStr())} / ${book.totalPages} ページ</div>
+            <canvas id="book-chart-${book.id}" width="150" height="120"></canvas>
+        `;
+        grid.appendChild(card);
+        
+        setTimeout(() => {
+            const ctx = document.getElementById(`book-chart-${book.id}`);
+            if (!ctx) return;
+            if (bookChartInstances[book.id]) bookChartInstances[book.id].destroy();
+            const prog = cumulativeProgress[book.id] || {};
+            const dates = Object.keys(prog).sort();
+            const labels = dates.map(d => d.slice(5));
+            const data = dates.map(d => prog[d]);
+            bookChartInstances[book.id] = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: '累計ページ',
+                        data,
+                        borderColor: '#2a9d8f',
+                        backgroundColor: '#2a9d8f20',
+                        fill: true,
+                        tension: 0.2
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: book.totalPages } } }
             });
-        }
+        }, 10);
+    });
+}
 
         function refreshAllUI() {
             renderHistoryTable(); updateStatsAndGoal(); renderDiaryList(); renderBooks();
